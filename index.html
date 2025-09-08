@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>KNN Regression</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: system-ui, Arial; display:flex; flex-direction:column; align-items:center; padding:18px; color:#222; }
+    h1 { margin:0 0 10px 0; font-size:18px; }
+    #controls { margin-bottom:10px; }
+    canvas { border:1px solid #e0e0e0; background:#fff; cursor:crosshair; }
+    select, button { font-size:13px; padding:6px 8px; margin-left:8px; }
+  </style>
+</head>
+<body>
+  <h1>KNN Regression — click to place a point</h1>
+
+  <div id="controls">
+    <label for="k">K</label>
+    <select id="k"></select>
+    <button id="predict" disabled>Predict</button>
+    <button id="reset">Start Over</button>
+  </div>
+
+  <canvas id="c" width="700" height="420"></canvas>
+
+  <script>
+    const NUM_POINTS = 100;
+    const TRAIN_R = 10;   // training points radius
+    const QUERY_R = 14;   // centroid radius
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    let points = [];
+    let query = null;
+
+    const kSelect = document.getElementById('k');
+    const predictBtn = document.getElementById('predict');
+    const resetBtn = document.getElementById('reset');
+
+    // Fill K dropdown
+    for (let i = 2; i <= 9; i++) {
+      const o = document.createElement('option');
+      o.value = i; o.textContent = i;
+      kSelect.appendChild(o);
+    }
+    kSelect.value = 5;
+
+    function generatePoints() {
+      points = [];
+      for (let i = 0; i < NUM_POINTS; i++) {
+        points.push({
+          x: Math.random() * (W - 2*TRAIN_R) + TRAIN_R,
+          y: Math.random() * (H - 2*TRAIN_R) + TRAIN_R,
+          value: Math.random()
+        });
+      }
+      query = null;
+      predictBtn.disabled = true;
+      draw();
+    }
+
+    function draw() {
+      ctx.clearRect(0,0,W,H);
+
+      // training points
+      for (const p of points) {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, TRAIN_R, 0, Math.PI*2);
+        ctx.fillStyle = '#f5f5f5';
+        ctx.fill();
+        ctx.strokeStyle = '#999';
+        ctx.stroke();
+
+        ctx.fillStyle = '#000';
+        ctx.font = '9px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(p.value.toFixed(2), p.x, p.y);
+      }
+
+      // neighbor lines
+      if (query && query.neighbors && query.neighbors.length) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+        for (const n of query.neighbors) {
+          ctx.beginPath();
+          ctx.moveTo(query.x, query.y);
+          ctx.lineTo(n.x, n.y);
+          ctx.stroke();
+        }
+      }
+
+      // query point
+      if (query) {
+        ctx.beginPath();
+        ctx.arc(query.x, query.y, QUERY_R, 0, Math.PI*2);
+        ctx.fillStyle = '#ffd964';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#444';
+        ctx.stroke();
+
+        ctx.fillStyle = '#000';
+        ctx.font = 'bold 12px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const txt = query.prediction !== undefined ? query.prediction.toFixed(2) : '?';
+        ctx.fillText(txt, query.x, query.y);
+      }
+    }
+
+    function canvasPos(evt) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: evt.clientX - rect.left,
+        y: evt.clientY - rect.top
+      };
+    }
+
+    canvas.addEventListener('click', (ev) => {
+      const pos = canvasPos(ev);
+      query = { x: pos.x, y: pos.y, prediction: undefined, neighbors: [] };
+      predictBtn.disabled = false;
+      draw();
+    });
+
+    predictBtn.addEventListener('click', () => {
+      if (!query) return;
+      const k = parseInt(kSelect.value,10);
+      const withDist = points.map(p => ({
+        ...p,
+        d2: (p.x - query.x)**2 + (p.y - query.y)**2
+      }));
+      withDist.sort((a,b) => a.d2 - b.d2);
+      const neighbors = withDist.slice(0,k);
+      const avg = neighbors.reduce((s,p)=>s+p.value,0)/neighbors.length;
+      query.prediction = avg;
+      query.neighbors = neighbors;
+      draw();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      generatePoints();
+    });
+
+    generatePoints();
+  </script>
+</body>
+</html>
